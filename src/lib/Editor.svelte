@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { open } from '@tauri-apps/plugin-dialog';
-  import { getCurrentWebview } from '@tauri-apps/api/webview';
+  import { getCurrentWebview, open } from './tauri';
   import { api, errorText, formatDuration, type EditField, type TagEdits, type Track, type WriteResult } from './api';
   import { toast } from './toast.svelte';
 

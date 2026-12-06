@@ -1,6 +1,7 @@
-// Injected into the page before the app loads. Fakes Tauri's IPC so the Svelte UI can run
-// in a plain browser: every command is recorded in window.__calls, and window.__emit(event,
-// payload) delivers backend events to the app's listeners.
+// Injected into the page before the app loads. Fakes window.__TAURI__ (the JS API the tauri
+// crate injects; see src/lib/tauri.ts) so the Svelte UI can run in a plain browser: every
+// command is recorded in window.__calls, and window.__emit(event, payload) delivers backend
+// events to the app's listeners.
 //
 // window.__MOCK_TRACK_COUNT (set before this script) switches to a large generated library.
 (() => {
@@ -20,83 +21,103 @@
       ];
 
   window.__calls = [];
-  window.__listeners = {};
-  window.__emit = (event, payload) =>
-    (window.__listeners[event] || []).forEach((h) => window['_' + h]({ event, payload, id: 0 }));
+  const listeners = {};
+  window.__emit = (event, payload) => (listeners[event] || []).forEach((h) => h({ event, payload, id: 0 }));
+  const listen = async (event, handler) => {
+    (listeners[event] ||= []).push(handler);
+    return () => (listeners[event] = listeners[event].filter((h) => h !== handler));
+  };
 
-  let nextCallback = 0;
-  window.__TAURI_INTERNALS__ = {
-    metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } },
-    transformCallback: (f) => {
-      const id = ++nextCallback;
-      window['_' + id] = f;
-      return id;
-    },
-    unregisterCallback: () => {},
-    convertFileSrc: (p) => p,
-    invoke: async (cmd, args) => {
-      // Raw byte bodies (e.g. stage_image) are recorded by size.
-      window.__calls.push([cmd, args instanceof Uint8Array ? { bytes: args.length } : JSON.parse(JSON.stringify(args ?? {}))]);
-      switch (cmd) {
-        case 'get_config':
-          return { library_path: '/music', templates: ['<AlbumArtist>/<Album>/<Track:2> <Title>'] };
-        case 'status':
-          return { library_path: '/music', scanning: false, count: tracks.length };
-        case 'query_tracks': {
-          // Search plus the filter ops the tests use; anything else matches everything.
-          const q = args.query.search.toLowerCase();
-          const value = (t, field) => (field === 'has_error' ? !!t.error : t[field]);
-          const test = (t, { field, op, value: v }) => {
-            const x = value(t, field);
-            if (op === 'equals') return !v.trim() || String(x ?? '').toLowerCase() === v.trim().toLowerCase();
-            if (op === 'empty') return x == null || x === '';
-            if (op === 'yes' || op === 'no') return !!x === (op === 'yes');
-            return true;
-          };
-          return tracks.filter(
-            (t) =>
-              (!q || [t.title, t.artist, t.album, t.path].some((v) => v?.toLowerCase().includes(q))) &&
-              args.query.filters.every((f) => test(t, f)),
-          );
-        }
-        case 'get_tracks':
-          return tracks.filter((t) => args.ids.includes(t.id));
-        case 'distinct_values':
-          return ['Alpha', 'Beta'];
-        case 'get_art':
-          return null;
-        case 'write_tags': {
-          // window.__MOCK_WRITE_FAIL: ids whose writes fail.
-          const fail = window.__MOCK_WRITE_FAIL || [];
-          const failed = args.ids
-            .filter((id) => fail.includes(id))
-            .map((id) => ({ id, path: tracks.find((t) => t.id === id).path, message: 'Permission denied (os error 13)' }));
-          return { updated: args.ids.length - failed.length, failed };
-        }
-        case 'show_in_folder':
-          return null;
-        case 'stage_image':
-          return '/tmp/pasted-1.png';
-        case 'image_preview':
-          return 'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==';
-        case 'template_tokens':
-          return [{ token: 'Artist', description: 'a' }, { token: 'Title', description: 't' }];
-        case 'preview_reorganize':
-          // The third file collides with the first to exercise conflict display.
-          return tracks.filter((t) => args.ids.includes(t.id)).map((t, i) => ({
-            id: t.id,
-            from: t.path,
-            to: i === 2 ? 'Alpha/Same/01 One.mp3' : `${t.artist}/${t.album}/0${t.track} ${t.title}.mp3`,
-            status: i === 2 ? 'conflict' : 'move',
-            message: i === 2 ? 'another selected file would get this path' : null,
-          }));
-        case 'plugin:event|listen':
-          (window.__listeners[args.event] ||= []).push(args.handler);
-          return args.handler;
-        default:
-          return null;
+  // Backend commands, plus the plugin commands behind the window and dialog APIs below.
+  const invoke = async (cmd, args) => {
+    // Raw byte bodies (e.g. stage_image) are recorded by size.
+    window.__calls.push([cmd, args instanceof Uint8Array ? { bytes: args.length } : JSON.parse(JSON.stringify(args ?? {}))]);
+    switch (cmd) {
+      case 'get_config':
+        return { library_path: '/music', templates: ['<AlbumArtist>/<Album>/<Track:2> <Title>'] };
+      case 'status':
+        return { library_path: '/music', scanning: false, count: tracks.length };
+      case 'query_tracks': {
+        // Search plus the filter ops the tests use; anything else matches everything.
+        const q = args.query.search.toLowerCase();
+        const value = (t, field) => (field === 'has_error' ? !!t.error : t[field]);
+        const test = (t, { field, op, value: v }) => {
+          const x = value(t, field);
+          if (op === 'equals') return !v.trim() || String(x ?? '').toLowerCase() === v.trim().toLowerCase();
+          if (op === 'empty') return x == null || x === '';
+          if (op === 'yes' || op === 'no') return !!x === (op === 'yes');
+          return true;
+        };
+        return tracks.filter(
+          (t) =>
+            (!q || [t.title, t.artist, t.album, t.path].some((v) => v?.toLowerCase().includes(q))) &&
+            args.query.filters.every((f) => test(t, f)),
+        );
       }
+      case 'get_tracks':
+        return tracks.filter((t) => args.ids.includes(t.id));
+      case 'distinct_values':
+        return ['Alpha', 'Beta'];
+      case 'get_art':
+        return null;
+      case 'write_tags': {
+        // window.__MOCK_WRITE_FAIL: ids whose writes fail.
+        const fail = window.__MOCK_WRITE_FAIL || [];
+        const failed = args.ids
+          .filter((id) => fail.includes(id))
+          .map((id) => ({ id, path: tracks.find((t) => t.id === id).path, message: 'Permission denied (os error 13)' }));
+        return { updated: args.ids.length - failed.length, failed };
+      }
+      case 'show_in_folder':
+        return null;
+      case 'stage_image':
+        return '/tmp/pasted-1.png';
+      case 'image_preview':
+        return 'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==';
+      case 'template_tokens':
+        return [{ token: 'Artist', description: 'a' }, { token: 'Title', description: 't' }];
+      case 'preview_reorganize':
+        // The third file collides with the first to exercise conflict display.
+        return tracks.filter((t) => args.ids.includes(t.id)).map((t, i) => ({
+          id: t.id,
+          from: t.path,
+          to: i === 2 ? 'Alpha/Same/01 One.mp3' : `${t.artist}/${t.album}/0${t.track} ${t.title}.mp3`,
+          status: i === 2 ? 'conflict' : 'move',
+          message: i === 2 ? 'another selected file would get this path' : null,
+        }));
+      default:
+        return null;
+    }
+  };
+
+  // The subset of window.__TAURI__ (Tauri's injected JS API) the app uses; see src/lib/tauri.ts.
+  const win = {
+    // Like Tauri: the window is destroyed after the handlers run unless one prevents it.
+    onCloseRequested: (handler) =>
+      listen('tauri://close-requested', async () => {
+        let prevented = false;
+        await handler({ preventDefault: () => (prevented = true) });
+        if (!prevented) await win.destroy();
+      }),
+    destroy: () => invoke('plugin:window|destroy', { label: 'main' }),
+  };
+  // Tauri maps its four drag events onto one handler with a `type`.
+  const onDragDropEvent = async (handler) => {
+    const off = await Promise.all(
+      ['enter', 'over', 'drop', 'leave'].map((type) =>
+        listen(`tauri://drag-${type}`, (e) => handler({ ...e, payload: { type, ...e.payload } })),
+      ),
+    );
+    return () => off.forEach((f) => f());
+  };
+  window.__TAURI__ = {
+    core: { invoke },
+    event: { listen },
+    window: { getCurrentWindow: () => win },
+    webview: { getCurrentWebview: () => ({ onDragDropEvent }) },
+    dialog: {
+      open: (options) => invoke('plugin:dialog|open', { options }),
+      ask: (message, options) => invoke('plugin:dialog|ask', { message, ...options }),
     },
   };
-  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
 })();

@@ -35,8 +35,8 @@ Working notes for this repo. See README.md for what the app does and the module 
 ## UI tests
 
 `npm run test:ui` (host, needs Chromium) serves the frontend with Vite and drives it with
-puppeteer against `tests/ui/mock-tauri.js`, which fakes Tauri's IPC: commands are recorded in
-`window.__calls` and `window.__emit(event, payload)` delivers backend events. Add a test to the
+puppeteer against `tests/ui/mock-tauri.js`, which fakes `window.__TAURI__`: commands are recorded
+in `window.__calls` and `window.__emit(event, payload)` delivers backend events. Add a test to the
 `tests` object in `tests/ui/run.mjs` when changing UI behaviour; `SCREENSHOTS=1` saves
 screenshots to `tests/ui/screenshots/` for a visual check. Keep the mock's command list in
 step with `src/lib/api.ts`.
@@ -60,4 +60,8 @@ step with `src/lib/api.ts`.
 - No `minWidth`/`minHeight` on the window: tiling WMs (Hyprland/Omarchy) squeeze a window
   below its minimum by scaling it, and pointer input then misses what's drawn. The layout
   has to cope with narrow tiles instead (the editor panel shrinks via `clamp()`).
+- The frontend uses the Tauri JS API that the crates inject (`withGlobalTauri`), through the typed
+  wrapper `src/lib/tauri.ts`, not the `@tauri-apps/api` or plugin npm packages: the injected copy
+  always matches the Rust crates, so npm and Cargo never need bumping together. A new Tauri API or
+  plugin call goes in that wrapper (and the mock); only `@tauri-apps/cli` stays on npm.
 - UI palette is navy and cerulean; colours live as CSS variables in `src/app.css`.
