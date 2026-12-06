@@ -1,6 +1,32 @@
 <!-- Newest release first, one `# MusicManager X.Y.Z` section each. The release workflow
      copies the section for the tag into the draft GitHub Release. -->
 
+# MusicManager 0.1.2
+
+A maintenance update to 0.1.1.
+
+## Changes
+
+- **The library stays in sync after a burst of file changes.** If the system drops file-change notifications while the app is open, for example while thousands of files are copied in at once, MusicManager now re-checks the whole library instead of quietly missing some changes. Only files whose size or modification time changed are re-read.
+- Updated dependencies, including Tauri 2.13, rusqlite 0.43 and notify 0.8. The updates include fixes for published advisories in several libraries (cookie, glib, url, rustix and tokio). None of them affected how MusicManager uses those libraries.
+
+## Downloads
+
+| Platform | File | |
+| --- | --- | --- |
+| Ubuntu 24.04+ / Debian | `MusicManager_0.1.2_amd64.deb` | `sudo apt install ./MusicManager_0.1.2_amd64.deb` |
+| Arch Linux | `music-manager-0.1.2-1-x86_64.pkg.tar.zst` | `sudo pacman -U music-manager-0.1.2-1-x86_64.pkg.tar.zst` |
+| macOS (Apple Silicon) | `MusicManager_0.1.2_macos-arm64.tar.gz` | Unofficial; see below |
+| Windows x64 | `MusicManager_0.1.2_x64-setup.exe` | Unofficial installer |
+| Windows x64 (portable) | `MusicManager_0.1.2_x64-portable.zip` | Unofficial; keeps settings in its own `data` folder |
+
+`SHA256SUMS` has checksums for every file: `sha256sum -c SHA256SUMS --ignore-missing`.
+
+### Notes for the unofficial builds
+
+- **macOS**: an unsigned binary. Extract it, then run `xattr -d com.apple.quarantine music-manager` before the first launch.
+- **Windows**: unsigned, so SmartScreen warns on first run; choose *More info → Run anyway*. The installer fetches WebView2 if it's missing. The portable build needs WebView2 already installed, as it is on Windows 11 and current Windows 10.
+
 # MusicManager 0.1.1
 
 A small update to 0.1.0.

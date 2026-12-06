@@ -12,6 +12,8 @@ NAME=mm-run
 SCRATCH=${MM_SCRATCH:-/tmp/mm-run}
 CACHE=${CACHE:-$HOME/.cache/music-manager-build}
 U="$(id -u):$(id -g)"
+# App binary inside the container; override to test an installed package (see SKILL.md).
+BIN=${MM_BIN:-/src/src-tauri/target/debug/music-manager}
 
 x() { docker exec -u "$U" -e DISPLAY=:99 -e HOME=/tmp "$NAME" "$@"; }
 die() { echo "driver: $*" >&2; exit 1; }
@@ -43,7 +45,7 @@ EOF
     ;;
 
   start) # start [--from DIR [N]]: fresh scratch library (generated, or N album folders copied from DIR), launch.
-    [ -x "$ROOT/src-tauri/target/debug/music-manager" ] || die "no debug build; run: $0 build"
+    [ -n "${MM_BIN:-}${MM_DEB:-}" ] || [ -x "$ROOT/src-tauri/target/debug/music-manager" ] || die "no debug build; run: $0 build"
     docker rm -f "$NAME" >/dev/null 2>&1 || true
     rm -rf "$SCRATCH"; mkdir -p "$SCRATCH"/{lib,data,shots,config/music-manager}
     echo '{"library_path": "/scratch/lib"}' > "$SCRATCH/config/music-manager/config.json"
@@ -54,6 +56,12 @@ EOF
     fi
     docker run -d --name "$NAME" -v "$ROOT":/src:ro -v "$SCRATCH":/scratch "${src_mount[@]}" \
       "$RUN_IMAGE" sleep infinity >/dev/null
+    # MM_DEB: install a .deb (path relative to the repo root) and run its binary.
+    if [ -n "${MM_DEB:-}" ]; then
+      docker exec "$NAME" sh -c "apt-get update -qq && apt-get install -y -qq /src/$MM_DEB >/dev/null" \
+        || die "installing $MM_DEB failed"
+      BIN=/usr/bin/music-manager
+    fi
     if [ ${#src_mount[@]} -gt 0 ]; then
       x sh -c "cd /library && find . -name '*.mp3' -printf '%h\n' | sort -u | head -n $n |
         while read -r d; do mkdir -p \"/scratch/lib/\$d\" && cp \"\$d\"/*.mp3 \"/scratch/lib/\$d/\"; done"
@@ -69,7 +77,7 @@ EOF
     sleep 1
     docker exec -d -u "$U" -e DISPLAY=:99 -e HOME=/tmp -e XDG_CONFIG_HOME=/scratch/config \
       -e XDG_DATA_HOME=/scratch/data "$NAME" \
-      sh -c '/src/src-tauri/target/debug/music-manager >/scratch/app.log 2>&1'
+      sh -c "$BIN --foreground >/scratch/app.log 2>&1"
     wait_for 60 sh -c "docker exec -e DISPLAY=:99 $NAME wmctrl -l | grep -q ' MusicManager\$'" \
       || die "no MusicManager window after 60s; see $SCRATCH/app.log"
     sleep 4   # first scan + render

@@ -7,9 +7,12 @@ DIST := dist
 UBUNTU_IMAGE := music-manager-ubuntu
 ARCH_IMAGE := music-manager-arch
 
-DOCKER_UBUNTU = docker run --rm -u $(UID):$(GID) -e HOME=/tmp/home \
+# HOME itself ends up root-owned (Docker creates it for the npm mount), so anything that
+# caches under ~/.cache (the Tauri CLI's GStreamer plugin download for .deb bundles) gets
+# its own writable XDG_CACHE_HOME.
+DOCKER_UBUNTU = docker run --rm -u $(UID):$(GID) -e HOME=/tmp/home -e XDG_CACHE_HOME=/tmp/cache \
 	-v $(CURDIR):/src -v $(CACHE)/cargo:/usr/local/cargo/registry \
-	-v $(CACHE)/npm:/tmp/home/.npm $(UBUNTU_IMAGE)
+	-v $(CACHE)/npm:/tmp/home/.npm -v $(CACHE)/xdg:/tmp/cache $(UBUNTU_IMAGE)
 
 .PHONY: help images image-ubuntu image-arch deps check test test-ui deb arch package bump version-check clean
 
@@ -32,16 +35,16 @@ image-ubuntu:
 image-arch:
 	docker build -t $(ARCH_IMAGE) -f docker/Dockerfile.arch docker
 
-$(CACHE):
-	mkdir -p $(CACHE)/cargo $(CACHE)/npm
+$(CACHE)/xdg:
+	mkdir -p $(CACHE)/cargo $(CACHE)/npm $(CACHE)/xdg
 
-deps: | $(CACHE)
+deps: | $(CACHE)/xdg
 	$(DOCKER_UBUNTU) npm ci
 
 check: deps
 	$(DOCKER_UBUNTU) sh -c "npm run check && cd src-tauri && cargo check --all-targets && cargo clippy --all-targets -- -D warnings && cargo fmt --check"
 
-test: | $(CACHE)
+test: | $(CACHE)/xdg
 	$(DOCKER_UBUNTU) sh -c "cd src-tauri && cargo test"
 
 test-ui: deps
@@ -52,7 +55,7 @@ deb: deps
 	mkdir -p $(DIST)
 	cp src-tauri/target/release/bundle/deb/*.deb $(DIST)/
 
-arch: | $(CACHE)
+arch: | $(CACHE)/xdg
 	mkdir -p $(DIST)
 	git archive --format=tar.gz --prefix=music-manager/ -o $(DIST)/music-manager-src.tar.gz HEAD
 	docker run --rm -v $(CURDIR)/packaging/arch/PKGBUILD:/in/PKGBUILD:ro \

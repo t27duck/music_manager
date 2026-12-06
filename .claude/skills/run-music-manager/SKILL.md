@@ -59,6 +59,15 @@ ffprobe in the container, e.g.:
 docker exec mm-run ffprobe -loglevel error -show_entries stream=codec_name,width:stream_disposition=attached_pic -of compact "/scratch/lib/Harbor Lights/Coastline/01 Song 1.mp3"
 ```
 
+To test the packaged app instead of the debug build, build the .deb and pass it to `start`.
+The driver installs it with apt in the container (so its `Depends` must resolve) and runs
+`/usr/bin/music-manager`. Every other command works the same:
+
+```bash
+make deb
+MM_DEB=dist/MusicManager_0.1.2_amd64.deb .claude/skills/run-music-manager/driver.sh start --from ~/Music/library 3
+```
+
 Screen coordinates at 1440x900 (openbox title bar included). Rows are 28px apart:
 
 | Target | x, y |
@@ -88,16 +97,19 @@ of `window.__TAURI__`; this skill is how to check the real injected Tauri API.
   directory (mode 1777).
 - **`close` and `windows` need the window manager.** Without openbox, `wmctrl` lists nothing
   and a close request is silently ignored, so the app's close-requested path never runs. The
-  window also loses its title bar, which moves every coordinate in the table below up 20px.
+  window also loses its title bar, which moves every coordinate in the table above up 20px.
 - **xdotool can't drag files on its own.** `drag` opens a small GTK drag source (`dragsrc.py`)
   at the top-left, presses on it and moves in steps so GTK starts an XDND drag and the webview
   sees enter/over/drop. A single jump to the target doesn't start the drag.
+- **The app detaches from its terminal** (0.1.1+), which would lose its stderr, so the driver
+  always launches it with `--foreground`.
 - **`pgrep -f music-manager` lies:** it matches wrapper shells whose arguments contain the path.
   `alive` uses `pgrep -x`.
 - **No audio device in the container.** Double-clicking a row opens the player bar but it stays
   at 0:00, and `log` shows `ALSA lib ... Unknown PCM default`. Expected; test the player UI, not
   sound. While the player bar is showing, the editor's Save button moves up to about y=801.
-- The "AT-SPI accessibility bus" and "DRI3" warnings in `log` are harmless. No D-Bus session
+- The "AT-SPI accessibility bus", "DRI3" and (after a file dialog) "failed to commit changes to
+  dconf ... dbus-launch" warnings in `log` are harmless. No D-Bus session
   or `WEBKIT_DISABLE_COMPOSITING_MODE` is needed: the app and its GTK file dialogs work without
   them (tried both ways).
 
