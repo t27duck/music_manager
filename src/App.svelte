@@ -1,8 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { listen } from '@tauri-apps/api/event';
-  import { getCurrentWindow } from '@tauri-apps/api/window';
-  import { ask, open } from '@tauri-apps/plugin-dialog';
+  import { ask, getCurrentWindow, listen, open } from './lib/tauri';
   import {
     api,
     errorText,
