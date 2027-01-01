@@ -12,13 +12,13 @@
     "test:ui": "node tests/ui/run.mjs"
   },
   "devDependencies": {
-    "@sveltejs/vite-plugin-svelte": "^7.3.2",
-    "@tauri-apps/cli": "^2.13.0",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@tauri-apps/cli": "^2.13.1",
     "@tsconfig/svelte": "^5.0.9",
     "puppeteer-core": "^25.19.0",
-    "svelte": "^5.60.0",
-    "svelte-check": "^4.7.9",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
     "typescript": "^6.0.3",
-    "vite": "^8.4.1"
+    "vite": "^8.4.6"
   }
 }
